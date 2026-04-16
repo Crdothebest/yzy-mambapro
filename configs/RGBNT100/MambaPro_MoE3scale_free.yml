@@ -31,6 +31,7 @@ MODEL:
   MOE_BALANCE_LOSS_WEIGHT: 0.0     # 关掉均匀化约束
   MOE_USE_SPARSITY_LOSS: True      # 鼓励集中到最优专家
   MOE_SPARSITY_LOSS_WEIGHT: 0.001  # 负熵权重（适中）
+  MOE_DIVERSITY_LOSS_WEIGHT: 0.001  # 专家多样性损失
 
 INPUT:
   SIZE_TRAIN: [ 128, 256 ]
