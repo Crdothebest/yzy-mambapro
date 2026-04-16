@@ -191,6 +191,9 @@ class MambaPro(nn.Module):
 
         # MoE balance loss 权重
         self.moe_balance_loss_weight = getattr(cfg.MODEL, 'MOE_BALANCE_LOSS_WEIGHT', 0.01)
+        self.moe_sparsity_loss_weight = getattr(cfg.MODEL, 'MOE_SPARSITY_LOSS_WEIGHT', 0.0)
+        self.moe_use_sparsity_loss = getattr(cfg.MODEL, 'MOE_USE_SPARSITY_LOSS', False)
+        self.moe_diversity_loss_weight = getattr(cfg.MODEL, 'MOE_DIVERSITY_LOSS_WEIGHT', 0.0)
         self.use_multi_scale_moe = getattr(cfg.MODEL, 'USE_MULTI_SCALE_MOE', False)
 
         self.AAM = AAM(self.feat_dim, n_layers=2, cfg=cfg)
@@ -210,19 +213,34 @@ class MambaPro(nn.Module):
     def _moe_balance_loss(self, rgb_ew=None, ni_ew=None, ti_ew=None):
         if not self.use_multi_scale_moe:
             return None
+        # balance_weight=0 时直接跳过，让门控自由竞争
+        if self.moe_balance_loss_weight == 0 and not self.moe_use_sparsity_loss and self.moe_diversity_loss_weight == 0:
+            return None
         total_loss = None
         for ew in [rgb_ew, ni_ew, ti_ew]:
             if ew is None:
                 continue
             mean_weights = ew.mean(dim=0)           # [num_experts]
             num_experts  = mean_weights.shape[0]
-            uniform      = torch.ones_like(mean_weights) / num_experts
-            loss = ((mean_weights - uniform) ** 2).sum()
+            loss = torch.tensor(0.0, device=mean_weights.device)
+            # 1. balance loss（可选，防止完全崩塌）
+            if self.moe_balance_loss_weight > 0:
+                uniform = torch.ones_like(mean_weights) / num_experts
+                loss = loss + self.moe_balance_loss_weight * ((mean_weights - uniform) ** 2).sum()
+            # 2. sparsity loss（鼓励门控集中到最优专家，负熵）
+            if self.moe_use_sparsity_loss and self.moe_sparsity_loss_weight > 0:
+                entropy = -torch.sum(mean_weights * torch.log(mean_weights + 1e-8))
+                loss = loss + self.moe_sparsity_loss_weight * entropy
+            # 3. diversity loss
+            if self.moe_diversity_loss_weight > 0 and num_experts > 1:
+                import torch.nn.functional as F
+                ew_norm = F.normalize(ew, p=2, dim=1)
+                corr = torch.mm(ew_norm.t(), ew_norm)
+                mask = 1 - torch.eye(num_experts, device=ew.device)
+                diversity = (corr * mask).sum() / (num_experts * (num_experts - 1))
+                loss = loss + self.moe_diversity_loss_weight * diversity
             total_loss = loss if total_loss is None else total_loss + loss
-        if total_loss is None:
-            return None
-        # 乘以权重后返回，processor.py 可直接加入总 loss
-        return self.moe_balance_loss_weight * total_loss
+        return total_loss if total_loss is not None else None
 
     def load_param(self, trained_path):
         param_dict = torch.load(trained_path)

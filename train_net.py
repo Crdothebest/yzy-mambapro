@@ -58,7 +58,7 @@ if __name__ == '__main__':
     
     # Create timestamp-based directory
     timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-    output_dir = os.path.join(base_output_dir, timestamp)
+    output_dir = os.path.join(base_output_dir, 'mambapro_' + timestamp)
     os.makedirs(output_dir, exist_ok=True)
     
     # Update cfg.OUTPUT_DIR to the new directory

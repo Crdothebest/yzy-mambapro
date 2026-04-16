@@ -1,0 +1,66 @@
+# idea01: 多尺度 + MoE  (三尺度: scales=[4,8,16])
+# 参考 AboutReid yzy_best_Mambapro_moe.yml 配置风格
+# 2026-04-16: 对齐 AboutReid 最佳参数 (BASE_LR=0.000175, NUM_INSTANCE=16, MOE_TEMPERATURE=0.7)
+
+MODEL:
+  PRETRAIN_PATH_T: 'pths/ViT-B-16.pt'
+  TRANSFORMER_TYPE: 'ViT-B-16'
+  STRIDE_SIZE: [ 16, 16 ]
+  SIE_CAMERA: True
+  DIRECT: 1
+  SIE_COE: 1.0
+  ID_LOSS_WEIGHT: 0.25
+  TRIPLET_LOSS_WEIGHT: 1.0
+  PROMPT: True
+  ADAPTER: True
+  MAMBA: True
+  FROZEN: True
+
+  # ========== idea01: 多尺度 MoE ==========
+  USE_MULTI_SCALE_MOE: True
+  MOE_SCALES: [4, 8, 16]
+  MOE_EXPERT_HIDDEN_DIM: 1280
+  MOE_TEMPERATURE: 0.7
+  MOE_EXPERT_DROPOUT: 0.05
+  MOE_GATE_DROPOUT: 0.05
+  MOE_EXPERT_LAYERS: 2
+  MOE_GATE_LAYERS: 2
+  MOE_BALANCE_LOSS_WEIGHT: 0.001
+
+INPUT:
+  SIZE_TRAIN: [ 256, 128 ]
+  SIZE_TEST: [ 256, 128 ]
+  PROB: 0.5
+  RE_PROB: 0.5
+  PADDING: 10
+
+DATALOADER:
+  SAMPLER: 'softmax_triplet'
+  NUM_INSTANCE: 16
+  NUM_WORKERS: 8
+
+DATASETS:
+  NAMES: ('RGBNT201')
+  ROOT_DIR: '..'
+
+SOLVER:
+  BASE_LR: 0.000175
+  WARMUP_ITERS: 10
+  MAX_EPOCHS: 60
+  OPTIMIZER_NAME: 'Adam'
+  GAMMA: 0.1
+  STEPS: [ 30, 50 ]
+  IMS_PER_BATCH: 64
+  LOG_PERIOD: 50
+  CHECKPOINT_PERIOD: 60
+  EVAL_PERIOD: 5
+
+TEST:
+  IMS_PER_BATCH: 64
+  RE_RANKING: 'no'
+  WEIGHT: ''
+  NECK_FEAT: 'before'
+  FEAT_NORM: 'yes'
+  MISS: nothing
+
+OUTPUT_DIR: 'outputs/moe3scale_rgbnt201'

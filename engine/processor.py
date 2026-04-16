@@ -46,7 +46,7 @@ def rename_output_dir_with_map(cfg, mAP, logger):
         
         # Format mAP as percentage with 2 decimal places (e.g., 0.8523 -> 85.23)
         map_str = f"{mAP * 100:.2f}"
-        new_dir_name = f"{map_str}_{timestamp}"
+        new_dir_name = f"mambapro_{map_str}_{timestamp}"
         new_output_dir = os.path.join(base_dir, new_dir_name)
         
         # Only rename if the new name is different
@@ -149,6 +149,15 @@ def do_train(cfg,
                     loss = loss + loss_tmp
                 if moe_loss is not None:
                     loss = loss + moe_loss
+
+            if (n_iter + 1) % log_period == 0:
+                _bb = model.module.BACKBONE if hasattr(model, "module") else getattr(model, "BACKBONE", None)
+                if _bb is not None and getattr(_bb, "current_expert_weights", None) is not None:
+                    with torch.no_grad():
+                        _ew = _bb.current_expert_weights.mean(dim=0).cpu()
+                        _ws = " | ".join(["E%d:%.3f" % (i, _ew[i].item()) for i in range(len(_ew))])
+                        _ml = moe_loss.item() if moe_loss is not None else 0.0
+                        logger.info("[MoE] Epoch[%d] Iter[%d/%d] Weights:[%s] Loss:%.4f" % (epoch, n_iter+1, len(train_loader), _ws, _ml))
             scaler.scale(loss).backward()
             scaler.step(optimizer)
             scaler.update()
@@ -245,6 +254,13 @@ def do_train(cfg,
                 logger.info("Best Rank-1: {:.1%}".format(best_index['Rank-1']))
                 logger.info("Best Rank-5: {:.1%}".format(best_index['Rank-5']))
                 logger.info("Best Rank-10: {:.1%}".format(best_index['Rank-10']))
+                _bb = model.module.BACKBONE if hasattr(model, 'module') else getattr(model, 'BACKBONE', None)
+                if _bb is not None and getattr(_bb, 'current_expert_weights', None) is not None:
+                    with torch.no_grad():
+                        _ew = _bb.current_expert_weights.mean(dim=0).cpu()
+                        parts = ['E%d:%.3f' % (i, _ew[i].item()) for i in range(len(_ew))]
+                        _ws = ' | '.join(parts)
+                        logger.info('[MoE-Val] Epoch[%d] ExpertWeights:[%s]' % (epoch, _ws))
                 torch.cuda.empty_cache()
 
 
